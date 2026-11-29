@@ -8,14 +8,26 @@ import NearbyScreen from './src/screens/NearbyScreen';
 import { Card } from './src/offline/cards';
 import type { Room } from './src/api/types';
 import { colors, OfflineScreen } from './src/components/ui';
+import AccountScreen from './src/screens/AccountScreen';
+import AdminHome from './src/screens/admin/AdminHome';
 import BookingsScreen from './src/screens/BookingsScreen';
-import LoginScreen from './src/screens/LoginScreen';
+import ConciergeScreen from './src/screens/ConciergeScreen';
+import type { StayDates } from './src/screens/ConciergeScreen';
 import ExploreScreen from './src/screens/ExploreScreen';
+import LoginScreen from './src/screens/LoginScreen';
 import RoomDetailScreen from './src/screens/RoomDetailScreen';
 import RoomsScreen from './src/screens/RoomsScreen';
 import { SessionProvider, useSession } from './src/state/session';
 
-type Tab = 'rooms' | 'bookings';
+type Tab = 'manage' | 'rooms' | 'concierge' | 'bookings' | 'account';
+
+const tabLabels: Record<Tab, string> = {
+  manage: 'Gestión',
+  rooms: 'Habitaciones',
+  concierge: 'Asistente',
+  bookings: 'Reservas',
+  account: 'Cuenta',
+};
 
 function Main({
   online,
@@ -27,17 +39,33 @@ function Main({
   const { user, logout } = useSession();
   const [tab, setTab] = useState<Tab>('rooms');
   const [selected, setSelected] = useState<Room | null>(initialRoom ?? null);
+function Main() {
+  const { user, isAdmin, logout } = useSession();
+  // Los administradores ven además el panel de gestión.
+  const tabs: Tab[] = isAdmin
+    ? ['manage', 'rooms', 'concierge', 'bookings', 'account']
+    : ['rooms', 'concierge', 'bookings', 'account'];
+  const [tab, setTab] = useState<Tab>(isAdmin ? 'manage' : 'rooms');
+  const [selected, setSelected] = useState<Room | null>(null);
+  const [dates, setDates] = useState<StayDates | null>(null);
   const [exploring, setExploring] = useState(false);
+  // Cambia para reiniciar la pestaña al volver a tocarla.
+  const [nonce, setNonce] = useState(0);
 
   if (!user) return <LoginScreen />;
   if (!online) return <OfflineScreen />;
+  const closeRoom = () => {
+    setSelected(null);
+    setDates(null);
+    setExploring(false);
+  };
 
   return (
     <View style={{ flex: 1 }}>
       <View style={s.header}>
         <Text style={s.headerTitle}>Smart Stay</Text>
-        <Pressable onPress={logout}>
-          <Text style={s.logout}>Salir ({user.username})</Text>
+        <Pressable onPress={() => logout()} hitSlop={8}>
+          <Text style={s.logout}>Salir ({user?.username})</Text>
         </Pressable>
       </View>
 
@@ -47,30 +75,42 @@ function Main({
         ) : selected ? (
           <RoomDetailScreen
             room={selected}
+            initialDates={dates}
             onExplore={() => setExploring(true)}
-            onBack={() => setSelected(null)}
+            onBack={closeRoom}
             onBooked={() => {
-              setSelected(null);
-              setExploring(false);
+              closeRoom();
               setTab('bookings');
+              setNonce((n) => n + 1);
             }}
           />
-        ) : tab === 'rooms' ? (
+        ) : null}
+        {/* Buscar y Asistente siguen montados para conservar los resultados al volver de una habitación. */}
+        <View style={!selected && tab === 'rooms' ? s.fill : s.hidden}>
           <RoomsScreen onSelect={setSelected} />
-        ) : (
-          <BookingsScreen key="bookings" />
-        )}
+        </View>
+        <View style={!selected && tab === 'concierge' ? s.fill : s.hidden}>
+          <ConciergeScreen
+            onSelect={(room, d) => {
+              setDates(d);
+              setSelected(room);
+            }}
+          />
+        </View>
+        {!selected && tab === 'manage' && <AdminHome key={`m${nonce}`} />}
+        {!selected && tab === 'bookings' && <BookingsScreen key={`b${nonce}`} />}
+        {!selected && tab === 'account' && <AccountScreen />}
       </View>
 
       <View style={s.tabs}>
-        {(['rooms', 'bookings'] as Tab[]).map((t) => (
+        {tabs.map((t) => (
           <Pressable
             key={t}
             style={s.tab}
             onPress={() => {
-              setSelected(null);
-              setExploring(false);
+              closeRoom();
               setTab(t);
+              setNonce((n) => n + 1);
             }}
           >
             <Text
@@ -81,6 +121,10 @@ function Main({
               ]}
             >
               {t === 'rooms' ? 'Habitaciones' : 'Mis reservas'}
+              numberOfLines={1}
+              style={[s.tabText, isAdmin && { fontSize: 12 }, tab === t && !selected && { color: colors.primary, fontWeight: '700' }]}
+            >
+              {tabLabels[t]}
             </Text>
           </Pressable>
         ))}
@@ -151,6 +195,21 @@ function Shell({ online }: { online: boolean }) {
     </View>
   );
 }
+function Root() {
+  const { user } = useSession();
+  // La clave reinicia toda la navegación cuando cambia el usuario.
+  return user ? <Main key={user.id} /> : <LoginScreen />;
+}
+
+export default function App() {
+  const [online, setOnline] = useState(true);
+
+  useEffect(() => {
+    const unsub = NetInfo.addEventListener((st) => {
+      setOnline(st.isConnected !== false && st.isInternetReachable !== false);
+    });
+    return unsub;
+  }, []);
 
 export default function App() {
   const [online, setOnline] = useState(false);
@@ -166,6 +225,7 @@ export default function App() {
       <SafeAreaView style={s.root}>
         <StatusBar style="dark" />
         <Shell online={online} />
+        {online ? <Root /> : <OfflineScreen />}
       </SafeAreaView>
     </SessionProvider>
   );
@@ -190,5 +250,7 @@ const s = StyleSheet.create({
     borderTopColor: colors.border,
   },
   tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
-  tabText: { color: colors.muted, fontSize: 15 },
+  tabText: { color: colors.muted, fontSize: 14 },
+  fill: { flex: 1 },
+  hidden: { display: 'none' },
 });
