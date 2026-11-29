@@ -77,3 +77,4 @@ npx expo prebuild --platform android --no-install
 cd android
 gradlew.bat :app:assembleRelease
 ```
+
