@@ -2,6 +2,10 @@ import NetInfo from '@react-native-community/netinfo';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import BiometricGate from './src/components/BiometricGate';
+import SavedCardsScreen from './src/screens/SavedCardsScreen';
+import NearbyScreen from './src/screens/NearbyScreen';
+import { Card } from './src/offline/cards';
 import type { Room } from './src/api/types';
 import { colors, OfflineScreen } from './src/components/ui';
 import AccountScreen from './src/screens/AccountScreen';
@@ -25,6 +29,16 @@ const tabLabels: Record<Tab, string> = {
   account: 'Cuenta',
 };
 
+function Main({
+  online,
+  initialRoom,
+}: {
+  online: boolean;
+  initialRoom?: Room | null;
+}) {
+  const { user, logout } = useSession();
+  const [tab, setTab] = useState<Tab>('rooms');
+  const [selected, setSelected] = useState<Room | null>(initialRoom ?? null);
 function Main() {
   const { user, isAdmin, logout } = useSession();
   // Los administradores ven además el panel de gestión.
@@ -38,6 +52,8 @@ function Main() {
   // Cambia para reiniciar la pestaña al volver a tocarla.
   const [nonce, setNonce] = useState(0);
 
+  if (!user) return <LoginScreen />;
+  if (!online) return <OfflineScreen />;
   const closeRoom = () => {
     setSelected(null);
     setDates(null);
@@ -98,6 +114,13 @@ function Main() {
             }}
           >
             <Text
+              style={[
+                s.tabText,
+                tab === t &&
+                  !selected && { color: colors.primary, fontWeight: '700' },
+              ]}
+            >
+              {t === 'rooms' ? 'Habitaciones' : 'Mis reservas'}
               numberOfLines={1}
               style={[s.tabText, isAdmin && { fontSize: 12 }, tab === t && !selected && { color: colors.primary, fontWeight: '700' }]}
             >
@@ -110,6 +133,68 @@ function Main() {
   );
 }
 
+function Shell({ online }: { online: boolean }) {
+  const { user } = useSession();
+  const [page, setPage] = useState<'app' | 'saved' | 'receive' | 'share'>(
+    'app',
+  );
+  const [card, setCard] = useState<Card | undefined>();
+  const [current, setCurrent] = useState<Room | null>(null);
+  const [notice, setNotice] = useState('');
+  const publicView =
+    page === 'receive' || page === 'share' ? (
+      <NearbyScreen
+        card={page === 'share' ? card : undefined}
+        onBack={() => setPage('saved')}
+      />
+    ) : page === 'saved' ? (
+      <SavedCardsScreen
+        online={online}
+        onShare={(c) => {
+          setCard(c);
+          setPage('share');
+        }}
+        onCurrent={(r) => {
+          if (!user) {
+            setNotice('Inicia sesión para consultar el catálogo y reservar.');
+            setPage('app');
+          } else {
+            setCurrent(r);
+            setPage('app');
+          }
+        }}
+      />
+    ) : null;
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={s.tabs}>
+        <Pressable
+          style={s.tab}
+          onPress={() => {
+            setPage('app');
+            setCurrent(null);
+          }}
+        >
+          <Text>Inicio</Text>
+        </Pressable>
+        <Pressable style={s.tab} onPress={() => setPage('saved')}>
+          <Text>Fichas guardadas</Text>
+        </Pressable>
+        <Pressable style={s.tab} onPress={() => setPage('receive')}>
+          <Text>Recibir ficha</Text>
+        </Pressable>
+      </View>
+      {!!notice && <Text>{notice}</Text>}
+      {user ? (
+        <BiometricGate key={`${user.id}:${user.token}`}>
+          {publicView ?? <Main online={online} initialRoom={current} />}
+        </BiometricGate>
+      ) : (
+        (publicView ?? (online ? <LoginScreen /> : <OfflineScreen />))
+      )}
+    </View>
+  );
+}
 function Root() {
   const { user } = useSession();
   // La clave reinicia toda la navegación cuando cambia el usuario.
@@ -126,10 +211,20 @@ export default function App() {
     return unsub;
   }, []);
 
+export default function App() {
+  const [online, setOnline] = useState(false);
+  useEffect(
+    () =>
+      NetInfo.addEventListener((st) =>
+        setOnline(st.isConnected === true && st.isInternetReachable !== false),
+      ),
+    [],
+  );
   return (
     <SessionProvider>
       <SafeAreaView style={s.root}>
         <StatusBar style="dark" />
+        <Shell online={online} />
         {online ? <Root /> : <OfflineScreen />}
       </SafeAreaView>
     </SessionProvider>
@@ -148,7 +243,12 @@ const s = StyleSheet.create({
   },
   headerTitle: { fontSize: 20, fontWeight: '800', color: colors.primary },
   logout: { color: colors.muted },
-  tabs: { flexDirection: 'row', backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: colors.border },
+  tabs: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
   tabText: { color: colors.muted, fontSize: 14 },
   fill: { flex: 1 },
