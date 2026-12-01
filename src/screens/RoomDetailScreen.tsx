@@ -1,12 +1,13 @@
 import NearbyScreen from './NearbyScreen';
 import { Card, fromRoom, saveCard } from '../offline/cards';
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { api } from '../api/client';
 import type { Booking, Room } from '../api/types';
-import { Button, colors, ErrorText } from '../components/ui';
+import { Button, colors, ErrorText, Icon } from '../components/ui';
 import { useSession } from '../state/session';
 import PaymentScreen from './PaymentScreen';
+import { StayDatesPicker } from '../components/DatePicker';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -41,6 +42,10 @@ export default function RoomDetailScreen({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Booking | null>(null);
+  // Ficha offline: guardar en el teléfono o compartir por Nearby.
+  const [obtainedAt] = useState(() => new Date().toISOString());
+  const [saved, setSaved] = useState('');
+  const [sharing, setSharing] = useState<Card | null>(null);
 
   const inD = parseDate(checkIn);
   const outD = parseDate(checkOut);
@@ -72,6 +77,10 @@ export default function RoomDetailScreen({
     }
   };
 
+  if (sharing) {
+    return <NearbyScreen card={sharing} onBack={() => setSharing(null)} />;
+  }
+
   if (done && paying) {
     return <PaymentScreen booking={done} onBack={() => setPaying(false)} onDone={onBooked} />;
   }
@@ -100,57 +109,88 @@ export default function RoomDetailScreen({
       contentContainerStyle={s.container}
       keyboardShouldPersistTaps="handled"
     >
-      <Button title="← Volver" variant="outline" onPress={onBack} />
-      <Button
-        title="Guardar ficha"
-        onPress={() => {
-          try {
-            void saveCard(fromRoom(room, obtainedAt))
-              .then(() =>
-                setSaved('Ficha pública guardada para consultar sin internet.'),
-              )
-              .catch((e) => setError(String(e)));
-          } catch (e) {
-            setError(String(e));
-          }
-        }}
-      />
-      <Button
-        title="Compartir cerca"
-        onPress={() => {
-          try {
-            setSharing(fromRoom(room, obtainedAt));
-          } catch (e) {
-            setError(String(e));
-          }
-        }}
-      />
-      <Text>{saved}</Text>
-      <Text style={s.title}>{room.hotelName}</Text>
-      <Text style={s.muted}>
-        {room.roomTypeName} · {room.district}, {room.city}
-      </Text>
-      <Text style={s.muted}>
-        Capacidad: {room.capacity}
-        {room.areaM2 ? ` · ${room.areaM2} m²` : ''}
-        {room.bedSummary ? ` · ${room.bedSummary}` : ''}
-      </Text>
-      <Text style={s.price}>
-        {room.currency} {room.nightlyPrice.toFixed(2)} / noche
-      </Text>
-      {room.amenities.length > 0 && (
-        <Text style={s.muted}>Servicios: {room.amenities.join(', ')}</Text>
-      )}
+      <View style={s.hero}>
+        <Pressable onPress={onBack} hitSlop={10} style={s.backRow}>
+          <Icon name="chevron-back" size={18} color="#fff" />
+          <Text style={s.backText}>Volver</Text>
+        </Pressable>
+        <Text style={s.heroTitle}>{room.hotelName}</Text>
+        <Text style={s.heroSub}>
+          {room.roomTypeName} · {room.district}, {room.city}
+        </Text>
+        <View style={s.pricePill}>
+          <Text style={s.pricePillText}>
+            {room.currency} {room.nightlyPrice.toFixed(2)} / noche
+          </Text>
+        </View>
+      </View>
+
+      <View style={s.infoCard}>
+        <View style={s.infoRow}>
+          <Icon name="people-outline" size={18} />
+          <Text style={s.line}>Capacidad: {room.capacity}</Text>
+        </View>
+        {room.areaM2 ? (
+          <View style={s.infoRow}>
+            <Icon name="resize-outline" size={18} />
+            <Text style={s.line}>{room.areaM2} m²</Text>
+          </View>
+        ) : null}
+        {room.bedSummary ? (
+          <View style={s.infoRow}>
+            <Icon name="bed-outline" size={18} />
+            <Text style={s.line}>{room.bedSummary}</Text>
+          </View>
+        ) : null}
+        {room.amenities.length > 0 && (
+          <View style={s.amenities}>
+            {room.amenities.map((a) => (
+              <View key={a} style={s.amenity}>
+                <Text style={s.amenityText}>{a}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
 
       {(room.hasVr || room.tourPath) && (
-        <Button
-          title="Explorar en 3D / 360°"
-          variant="outline"
-          onPress={onExplore}
-        />
+        <Button title="Explorar en 3D / 360°" variant="navy" onPress={onExplore} />
       )}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Button
+            title="Guardar ficha"
+            variant="outline"
+            small
+            onPress={() => {
+              try {
+                void saveCard(fromRoom(room, obtainedAt))
+                  .then(() => setSaved('Ficha pública guardada para consultar sin internet.'))
+                  .catch((e) => setError(String(e)));
+              } catch (e) {
+                setError(String(e));
+              }
+            }}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button
+            title="Compartir cerca"
+            variant="outline"
+            small
+            onPress={() => {
+              try {
+                setSharing(fromRoom(room, obtainedAt));
+              } catch (e) {
+                setError(String(e));
+              }
+            }}
+          />
+        </View>
+      </View>
+      {!!saved && <Text style={{ color: colors.ok }}>{saved}</Text>}
 
-      <View style={{ height: 16 }} />
+      <View style={{ height: 8 }} />
       <Text style={s.section}>Reservar</Text>
       <TextInput
         style={s.input}
@@ -166,19 +206,13 @@ export default function RoomDetailScreen({
         autoCapitalize="none"
         keyboardType="email-address"
       />
-      <TextInput
-        style={s.input}
-        placeholder="Entrada (AAAA-MM-DD)"
-        value={checkIn}
-        onChangeText={setCheckIn}
-        keyboardType="numbers-and-punctuation"
-      />
-      <TextInput
-        style={s.input}
-        placeholder="Salida (AAAA-MM-DD)"
-        value={checkOut}
-        onChangeText={setCheckOut}
-        keyboardType="numbers-and-punctuation"
+      <StayDatesPicker
+        checkIn={checkIn}
+        checkOut={checkOut}
+        onChange={(a, b) => {
+          setCheckIn(a);
+          setCheckOut(b);
+        }}
       />
 
       {validNights ? (
@@ -204,9 +238,21 @@ export default function RoomDetailScreen({
 }
 
 const s = StyleSheet.create({
-  container: { padding: 16, gap: 8 },
-  title: { fontSize: 22, fontWeight: '800', color: colors.text, marginTop: 8 },
-  section: { fontSize: 18, fontWeight: '700', color: colors.text },
+  container: { padding: 16, gap: 10, paddingBottom: 32 },
+  title: { fontSize: 22, fontWeight: '800', color: colors.primary, marginTop: 8 },
+  section: { fontSize: 18, fontWeight: '700', color: colors.primary, borderLeftWidth: 4, borderLeftColor: colors.accent, paddingLeft: 8 },
+  hero: { backgroundColor: colors.primary, borderRadius: 18, padding: 18, gap: 4 },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginBottom: 6 },
+  backText: { color: '#fff', fontWeight: '600' },
+  heroTitle: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  heroSub: { color: '#D8DDF0', fontSize: 15 },
+  pricePill: { alignSelf: 'flex-start', backgroundColor: colors.accent, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, marginTop: 10 },
+  pricePillText: { color: '#fff', fontWeight: '800' },
+  infoCard: { backgroundColor: '#fff', borderRadius: 16, padding: 16, gap: 8, elevation: 3, shadowColor: '#1B2A4E', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  infoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  amenities: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
+  amenity: { backgroundColor: colors.soft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  amenityText: { color: colors.primary, fontSize: 13, fontWeight: '600' },
   muted: { color: colors.muted },
   line: { fontSize: 16, color: colors.text },
   note: { color: colors.warn, marginVertical: 8 },

@@ -1,3 +1,4 @@
+import NetInfo from '@react-native-community/netinfo';
 import type {
   AdminRoom,
   AuthUser,
@@ -82,6 +83,11 @@ async function request<T>(path: string, init: RequestInit & { extraHeaders?: Rec
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(extraHeaders ?? {}),
   };
+  // Sin internet no se intenta llamar al servidor (las fichas guardadas siguen disponibles).
+  const net = await NetInfo.fetch().catch(() => null);
+  if (net && (net.isConnected === false || net.isInternetReachable === false)) {
+    throw new ApiError('Esta acción requiere conexión a internet.', 0, true);
+  }
   let res: Response;
   try {
     res = await fetch(`${baseUrl}${path}`, { ...init, headers });

@@ -7,7 +7,7 @@ import SavedCardsScreen from './src/screens/SavedCardsScreen';
 import NearbyScreen from './src/screens/NearbyScreen';
 import { Card } from './src/offline/cards';
 import type { Room } from './src/api/types';
-import { colors, OfflineScreen } from './src/components/ui';
+import { colors, Icon, IconName, Logo, OfflineScreen } from './src/components/ui';
 import AccountScreen from './src/screens/AccountScreen';
 import AdminHome from './src/screens/admin/AdminHome';
 import BookingsScreen from './src/screens/BookingsScreen';
@@ -26,7 +26,15 @@ const tabLabels: Record<Tab, string> = {
   rooms: 'Habitaciones',
   concierge: 'Asistente',
   bookings: 'Reservas',
-  account: 'Cuenta',
+  account: 'Perfil',
+};
+
+const tabIcons: Record<Tab, [IconName, IconName]> = {
+  manage: ['grid-outline', 'grid'],
+  rooms: ['bed-outline', 'bed'],
+  concierge: ['chatbubbles-outline', 'chatbubbles'],
+  bookings: ['calendar-outline', 'calendar'],
+  account: ['person-outline', 'person'],
 };
 
 function Main({
@@ -36,17 +44,13 @@ function Main({
   online: boolean;
   initialRoom?: Room | null;
 }) {
-  const { user, logout } = useSession();
-  const [tab, setTab] = useState<Tab>('rooms');
-  const [selected, setSelected] = useState<Room | null>(initialRoom ?? null);
-function Main() {
   const { user, isAdmin, logout } = useSession();
   // Los administradores ven además el panel de gestión.
   const tabs: Tab[] = isAdmin
     ? ['manage', 'rooms', 'concierge', 'bookings', 'account']
     : ['rooms', 'concierge', 'bookings', 'account'];
   const [tab, setTab] = useState<Tab>(isAdmin ? 'manage' : 'rooms');
-  const [selected, setSelected] = useState<Room | null>(null);
+  const [selected, setSelected] = useState<Room | null>(initialRoom ?? null);
   const [dates, setDates] = useState<StayDates | null>(null);
   const [exploring, setExploring] = useState(false);
   // Cambia para reiniciar la pestaña al volver a tocarla.
@@ -63,9 +67,15 @@ function Main() {
   return (
     <View style={{ flex: 1 }}>
       <View style={s.header}>
-        <Text style={s.headerTitle}>Smart Stay</Text>
-        <Pressable onPress={() => logout()} hitSlop={8}>
-          <Text style={s.logout}>Salir ({user?.username})</Text>
+        <Logo size={44} />
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={s.welcome}>Bienvenido</Text>
+          <Text style={s.headerTitle} numberOfLines={1}>
+            {user?.username}
+          </Text>
+        </View>
+        <Pressable onPress={() => logout()} hitSlop={8} style={s.roundBtn} accessibilityLabel="Cerrar sesión">
+          <Icon name="log-out-outline" size={20} />
         </Pressable>
       </View>
 
@@ -113,19 +123,19 @@ function Main() {
               setNonce((n) => n + 1);
             }}
           >
-            <Text
-              style={[
-                s.tabText,
-                tab === t &&
-                  !selected && { color: colors.primary, fontWeight: '700' },
-              ]}
-            >
-              {t === 'rooms' ? 'Habitaciones' : 'Mis reservas'}
-              numberOfLines={1}
-              style={[s.tabText, isAdmin && { fontSize: 12 }, tab === t && !selected && { color: colors.primary, fontWeight: '700' }]}
-            >
-              {tabLabels[t]}
-            </Text>
+            {(() => {
+              const active = tab === t && !selected;
+              return (
+                <>
+                  <View style={[s.tabIcon, active && s.tabIconOn]}>
+                    <Icon name={tabIcons[t][active ? 1 : 0]} size={21} color={active ? '#fff' : colors.muted} />
+                  </View>
+                  <Text numberOfLines={1} style={[s.tabText, active && { color: colors.primary, fontWeight: '700' }]}>
+                    {tabLabels[t]}
+                  </Text>
+                </>
+              );
+            })()}
           </Pressable>
         ))}
       </View>
@@ -167,24 +177,33 @@ function Shell({ online }: { online: boolean }) {
     ) : null;
   return (
     <View style={{ flex: 1 }}>
-      <View style={s.tabs}>
-        <Pressable
-          style={s.tab}
-          onPress={() => {
-            setPage('app');
-            setCurrent(null);
-          }}
-        >
-          <Text>Inicio</Text>
-        </Pressable>
-        <Pressable style={s.tab} onPress={() => setPage('saved')}>
-          <Text>Fichas guardadas</Text>
-        </Pressable>
-        <Pressable style={s.tab} onPress={() => setPage('receive')}>
-          <Text>Recibir ficha</Text>
-        </Pressable>
+      <View style={s.segment}>
+        {(
+          [
+            ['app', 'Inicio', 'home-outline'],
+            ['saved', 'Fichas guardadas', 'bookmark-outline'],
+            ['receive', 'Recibir ficha', 'radio-outline'],
+          ] as const
+        ).map(([key, label, icon]) => {
+          const active = page === key || (key === 'receive' && page === 'share');
+          return (
+            <Pressable
+              key={key}
+              style={[s.segBtn, active && s.segBtnOn]}
+              onPress={() => {
+                setPage(key);
+                if (key === 'app') setCurrent(null);
+              }}
+            >
+              <Icon name={icon} size={15} color={active ? '#fff' : colors.primary} />
+              <Text style={[s.segText, active && { color: '#fff' }]} numberOfLines={1}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
-      {!!notice && <Text>{notice}</Text>}
+      {!!notice && <Text style={s.notice}>{notice}</Text>}
       {user ? (
         <BiometricGate key={`${user.id}:${user.token}`}>
           {publicView ?? <Main online={online} initialRoom={current} />}
@@ -195,24 +214,8 @@ function Shell({ online }: { online: boolean }) {
     </View>
   );
 }
-function Root() {
-  const { user } = useSession();
-  // La clave reinicia toda la navegación cuando cambia el usuario.
-  return user ? <Main key={user.id} /> : <LoginScreen />;
-}
-
 export default function App() {
   const [online, setOnline] = useState(true);
-
-  useEffect(() => {
-    const unsub = NetInfo.addEventListener((st) => {
-      setOnline(st.isConnected !== false && st.isInternetReachable !== false);
-    });
-    return unsub;
-  }, []);
-
-export default function App() {
-  const [online, setOnline] = useState(false);
   useEffect(
     () =>
       NetInfo.addEventListener((st) =>
@@ -225,7 +228,6 @@ export default function App() {
       <SafeAreaView style={s.root}>
         <StatusBar style="dark" />
         <Shell online={online} />
-        {online ? <Root /> : <OfflineScreen />}
       </SafeAreaView>
     </SessionProvider>
   );
@@ -235,22 +237,44 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, paddingTop: 28 },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 8,
     backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  headerTitle: { fontSize: 20, fontWeight: '800', color: colors.primary },
-  logout: { color: colors.muted },
+  welcome: { fontSize: 12, color: colors.muted },
+  headerTitle: { fontSize: 18, fontWeight: '800', color: colors.primary },
+  roundBtn: { width: 38, height: 38, borderRadius: 19, borderWidth: 1.5, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   tabs: {
     flexDirection: 'row',
     backgroundColor: '#fff',
     borderTopWidth: 1,
     borderTopColor: colors.border,
+    paddingBottom: 4,
   },
-  tab: { flex: 1, paddingVertical: 14, alignItems: 'center' },
-  tabText: { color: colors.muted, fontSize: 14 },
+  tab: { flex: 1, paddingTop: 8, paddingBottom: 6, alignItems: 'center', gap: 2 },
+  tabIcon: { width: 40, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  tabIconOn: { backgroundColor: colors.primary },
+  tabText: { color: colors.muted, fontSize: 11 },
+  segment: { flexDirection: 'row', gap: 6, padding: 8, backgroundColor: colors.bg },
+  segBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: '#fff',
+  },
+  segBtnOn: { backgroundColor: colors.primary },
+  segText: { color: colors.primary, fontSize: 12, fontWeight: '600' },
+  notice: { color: colors.warn, backgroundColor: colors.accentSoft, padding: 10, marginHorizontal: 8, borderRadius: 10 },
   fill: { flex: 1 },
   hidden: { display: 'none' },
 });

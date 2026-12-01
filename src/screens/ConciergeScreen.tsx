@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { api } from '../api/client';
 import type { ConciergeOffer, ConciergeResponse, Room } from '../api/types';
 import { Button, Card, ErrorText, errMsg, Field, Header, money, num, st } from '../components/ui';
+import { StayDatesPicker } from '../components/DatePicker';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (v: string) => DATE_RE.test(v) && !Number.isNaN(new Date(`${v}T00:00:00Z`).getTime());
@@ -94,7 +95,7 @@ export default function ConciergeScreen({ onSelect }: { onSelect: (room: Room, d
 
   return (
     <ScrollView contentContainerStyle={st.screen} keyboardShouldPersistTaps="handled">
-      <Header title="Asistente Concierge" />
+      <Header title="Asistente Concierge" subtitle="Tu conserje virtual de SmartStay" />
       <Text style={st.muted}>Cuéntale qué buscas y te recomienda habitaciones disponibles para tus fechas.</Text>
 
       <Field
@@ -107,14 +108,15 @@ export default function ConciergeScreen({ onSelect }: { onSelect: (room: Room, d
         style={{ minHeight: 80, textAlignVertical: 'top' }}
       />
       <Field label="Distrito o ciudad" value={district} onChangeText={setDistrict} placeholder="Ej.: Lima" />
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <View style={st.flex}>
-          <Field label="Entrada" value={checkIn} onChangeText={setCheckIn} placeholder="AAAA-MM-DD" keyboardType="numbers-and-punctuation" />
-        </View>
-        <View style={st.flex}>
-          <Field label="Salida" value={checkOut} onChangeText={setCheckOut} placeholder="AAAA-MM-DD" keyboardType="numbers-and-punctuation" />
-        </View>
-      </View>
+      <StayDatesPicker
+        checkIn={checkIn}
+        checkOut={checkOut}
+        onChange={(a, b) => {
+          setCheckIn(a);
+          setCheckOut(b);
+        }}
+      />
+      {nights >= 1 && <Text style={st.muted}>{nights} noche(s)</Text>}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <View style={st.flex}>
           <Field label="Huéspedes (1–10)" value={guests} onChangeText={setGuests} keyboardType="number-pad" />
